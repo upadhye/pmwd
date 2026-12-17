@@ -3,7 +3,7 @@ from functools import partial
 from operator import add, sub
 from typing import ClassVar, Optional
 
-from jax import Array, value_and_grad
+from jax import Array, value_and_grad, vmap
 from jax.typing import ArrayLike
 import jax.numpy as jnp
 from jax.tree_util import tree_map
@@ -56,6 +56,7 @@ class Cosmology:
     n_s: ArrayLike
     Omega_m: ArrayLike
     Omega_b: ArrayLike
+    m_nu: ArrayLike
     h: ArrayLike
 
     Omega_k_: Optional[ArrayLike] = None
@@ -70,6 +71,10 @@ class Cosmology:
     growth: Optional[Array] = field(default=None, compare=False)
 
     varlin: Optional[Array] = field(default=None, compare=False)
+
+    a_enu: Optional[Array] = None
+    k_enu: Optional[Array] = None
+    dnu_dcb: Optional[Array] = None
 
     def __post_init__(self):
         if self._is_transforming():
@@ -103,6 +108,14 @@ class Cosmology:
         A_s_1e9 = (sigma8 / cosmo.sigma8)**2
 
         return cls(conf, A_s_1e9, *args, **kwargs)
+
+    def Fdens(self, a, kvec):
+        """Neutrino correction factor for density in Poisson's eq."""
+        dnu_dcb_a = interp2(a, self.a_enu, self.dnu_dcb)
+        f_nu = self.m_nu.sum() / (93.25 * self.h**2 * self.Omega_m)
+        f_cb = 1.0 - f_nu
+        k = jnp.sqrt(sum(k**2 for k in kvec))
+        return f_cb + f_nu * jnp.interp(k, self.k_enu, dnu_dcb_a)
 
     def astype(self, dtype):
         """Cast parameters to dtype by changing conf.cosmo_dtype."""
@@ -267,3 +280,9 @@ def Omega_m_a(a, cosmo):
     a = jnp.asarray(a, dtype=cosmo.conf.cosmo_dtype)
 
     return cosmo.Omega_m / (a**3 * E2(a, cosmo))
+
+
+@partial(vmap, in_axes=(None, None, 1), out_axes=0)
+def interp2(x, xp, fp):
+    return jnp.interp(x, xp, fp)
+

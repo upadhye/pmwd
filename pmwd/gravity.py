@@ -57,6 +57,10 @@ def gravity(a, ptcl, cosmo, conf):
 
     pot = laplace(kvec, dens, cosmo)
 
+    #AU 2026-09-16 multiply by neutrino suppression factor
+    Frho = cosmo.Fdens(a,kvec)
+    pot *= Frho
+    
     acc = []
     for k in kvec:
         grad = neg_grad(k, pot, conf.cell_size)
